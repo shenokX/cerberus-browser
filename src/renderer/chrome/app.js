@@ -5013,8 +5013,11 @@ function updateFindResult(result) {
 }
 
 function focusAddress() {
-  elements.addressInput.focus();
-  elements.addressInput.select();
+  const input = app.data?.fullscreen && app.data.isNewTab
+    ? elements.newtabInput
+    : elements.addressInput;
+  input.focus();
+  input.select();
 }
 
 function openSuggestions() {

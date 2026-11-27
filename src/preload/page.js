@@ -12,6 +12,9 @@ function isMainFrame() {
 
 if (isMainFrame() && /^https?:$/.test(location.protocol)) {
   let autofillDone = false;
+  let autofillPending = false;
+  let autofillFrame = null;
+  const skippedPasswords = new WeakSet();
   let lastReported = '';
   let formDirty = false;
   let scrollTimer = null;
@@ -109,37 +112,70 @@ if (isMainFrame() && /^https?:$/.test(location.protocol)) {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function firstEmptyPassword() {
-    return [...document.querySelectorAll('input[type="password"]')].find(
-      (input) => isVisible(input) && !input.value,
+  function canAutofillPassword(input) {
+    return (
+      input.isConnected &&
+      input.type === 'password' &&
+      !input.value &&
+      !skippedPasswords.has(input) &&
+      !/\bnew-password\b/i.test(input.autocomplete) &&
+      isVisible(input)
     );
   }
 
-  async function autofill() {
-    if (autofillDone) {
+  function scheduleAutofill() {
+    if (autofillDone || autofillPending || autofillFrame !== null) {
       return;
     }
-    const password = firstEmptyPassword();
+    autofillFrame = requestAnimationFrame(() => {
+      autofillFrame = null;
+      autofill();
+    });
+  }
+
+  const autofillObserver = new MutationObserver(scheduleAutofill);
+
+  function stopAutofill() {
+    autofillDone = true;
+    autofillObserver.disconnect();
+    document.removeEventListener('focusin', scheduleAutofill);
+  }
+
+  async function autofill() {
+    const password = [...document.querySelectorAll('input[type="password"]')].find(canAutofillPassword);
     if (!password) {
       return;
     }
-    autofillDone = true;
+    autofillPending = true;
     try {
       const data = await ipcRenderer.invoke('page:autofill', {
         host: location.hostname,
       });
       if (!data || !data.username || !data.password) {
+        stopAutofill();
+        return;
+      }
+      if (!canAutofillPassword(password)) {
         return;
       }
       const username = findUsername(password);
+      if (username?.value && username.value.trim() !== data.username) {
+        skippedPasswords.add(password);
+        return;
+      }
       if (username && !username.value) {
         setValue(username, data.username);
       }
-      if (!password.value) {
+      if (canAutofillPassword(password)) {
         setValue(password, data.password);
+        stopAutofill();
       }
     } catch {
       // Автозаполнение не должно мешать загрузке страницы.
+      stopAutofill();
+    } finally {
+      autofillPending = false;
+      scheduleAutofill();
     }
   }
 
@@ -169,9 +205,13 @@ if (isMainFrame() && /^https?:$/.test(location.protocol)) {
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    autofill();
-    setTimeout(autofill, 900);
-    setTimeout(autofill, 2500);
+    autofillObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+    });
+    document.addEventListener('focusin', scheduleAutofill);
+    scheduleAutofill();
   });
   document.addEventListener('submit', reportCredentials, true);
   window.addEventListener('beforeunload', reportCredentials);

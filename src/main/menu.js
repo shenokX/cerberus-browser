@@ -139,12 +139,7 @@ function buildApplicationMenu({
         {
           label: 'Полноэкранный режим',
           accelerator: 'F11',
-          click: () => {
-            const active = controller();
-            if (active?.win && !active.win.isDestroyed()) {
-              active.win.setFullScreen(!active.win.isFullScreen());
-            }
-          },
+          click: () => controller()?.toggleFullscreen(),
         },
         ...(isDev
           ? [

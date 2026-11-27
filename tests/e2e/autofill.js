@@ -50,14 +50,27 @@ async function main() {
       return;
     }
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(
-      `<!doctype html><html><head><title>Вход</title></head><body>` +
-        `<form id="login" onsubmit="event.preventDefault(); document.getElementById('status').textContent = 'submitted';">` +
-        `<label>Пользователь <input id="user" name="username" type="text" autocomplete="username"></label>` +
-        `<label>Пароль <input id="pass" name="password" type="password" autocomplete="current-password"></label>` +
-        `<button type="submit">Войти</button>` +
-        `</form><div id="status"></div></body></html>`,
-    );
+    const form =
+      `<form id="login" onsubmit="event.preventDefault(); document.getElementById('status').textContent = 'submitted';">` +
+      `<label>Пользователь <input id="user" name="username" type="text" autocomplete="username"></label>` +
+      `<label>Пароль <input id="pass" name="password" type="password" autocomplete="current-password"></label>` +
+      `<button type="submit">Войти</button>` +
+      `</form><div id="status"></div>`;
+    let body = form;
+    if (request.url === '/delayed-login') {
+      body =
+        `<form><input id="new-pass" type="password" autocomplete="new-password"></form>` +
+        `<form><input autocomplete="username" value="other@example.com">` +
+        `<input type="password" autocomplete="current-password"></form>` +
+        `<button id="show-login" onclick="this.replaceWith(document.getElementById('login-template').content.cloneNode(true))">Войти</button>` +
+        `<template id="login-template">${form}</template>`;
+    }
+    if (request.url === '/hidden-login') {
+      body =
+        `<button id="show-login" onclick="document.getElementById('popup').hidden = false">Войти</button>` +
+        `<div id="popup" hidden>${form}</div>`;
+    }
+    response.end(`<!doctype html><html><head><title>Вход</title></head><body>${body}</body></html>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const testUrl = `http://127.0.0.1:${server.address().port}/login`;
@@ -307,6 +320,40 @@ async function main() {
     }));
     if (keyResult.query !== '127.0.0.1' || keyResult.rows < 1) {
       throw new Error(`Ключ открыл пароли без фильтра по сайту: ${JSON.stringify(keyResult)}`);
+    }
+
+    for (const route of ['/delayed-login', '/hidden-login']) {
+      const loginUrl = new URL(route, testUrl).href;
+      await browser.fill('#addressInput', loginUrl);
+      await browser.press('#addressInput', 'Enter');
+      await waitFor(
+        () => pageValue(
+          app,
+          profile.id,
+          `location.href === ${JSON.stringify(loginUrl)} && Boolean(document.getElementById('show-login'))`,
+        ),
+        10000,
+        `страница с кнопкой входа ${route}`,
+      );
+      await delay(3000);
+      const prefilled = await pageValue(
+        app,
+        profile.id,
+        "Array.from(document.querySelectorAll('input[type=password]')).some(input => Boolean(input.value))",
+      );
+      if (prefilled) {
+        throw new Error(`Пароль подставлен до открытия формы входа ${route}`);
+      }
+      await runInPage(app, profile.id, "document.getElementById('show-login').click()");
+      await waitFor(
+        () => pageValue(
+          app,
+          profile.id,
+          "document.getElementById('user').value + '|' + document.getElementById('pass').value",
+        ).then((value) => value === 'user@example.com|secret-5'),
+        5000,
+        `автозаполнение формы, открытой после загрузки страницы ${route}`,
+      );
     }
 
     console.log('AUTOFILL TEST PASSED');

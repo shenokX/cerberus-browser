@@ -17,6 +17,7 @@ const tests = [
   { name: 'data-location', file: 'tests/e2e/data-location.js', timeout: 240000 },
   { name: 'burn', file: 'tests/e2e/burn.js', timeout: 300000 },
   { name: 'find', file: 'tests/e2e/find.js', timeout: 180000 },
+  { name: 'fullscreen', file: 'tests/e2e/fullscreen.js', timeout: 180000 },
   { name: 'bookmarks-bar', file: 'tests/e2e/bookmarks-bar.js', timeout: 180000 },
   { name: 'newtab-shortcuts', file: 'tests/e2e/newtab-shortcuts.js', timeout: 180000 },
   { name: 'overlays', file: 'tests/e2e/overlays.js', timeout: 180000 },

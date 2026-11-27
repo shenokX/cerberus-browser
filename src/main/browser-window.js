@@ -285,6 +285,7 @@ class BrowserWindowController {
     this.faviconCache = new Map();
     this.findBarHeight = 0;
     this.findTabId = null;
+    this.fullscreenPage = null;
     this.overlayOpen = false;
     this.overlayRequested = false;
     this.toastWindow = null;
@@ -603,6 +604,16 @@ class BrowserWindowController {
 
   attachTabEvents(tab, view) {
     const contents = view.webContents;
+    contents.on('enter-html-full-screen', () => {
+      this.fullscreenPage = contents;
+    });
+    const clearFullscreenPage = () => {
+      if (this.fullscreenPage === contents) {
+        this.fullscreenPage = null;
+      }
+    };
+    contents.on('leave-html-full-screen', clearFullscreenPage);
+    contents.once('destroyed', clearFullscreenPage);
     contents.setWindowOpenHandler((details) => {
       const safe = sanitizeExternalUrl(details.url);
       if (!safe) {
@@ -914,7 +925,7 @@ class BrowserWindowController {
   viewBounds() {
     const [width, height] = this.win.getContentSize();
     const bookmarks = this.appStore.settings.bookmarksBar ? BOOKMARKS_BAR_HEIGHT : 0;
-    const offset = CHROME_HEIGHT + bookmarks + this.findBarHeight;
+    const offset = this.win.isFullScreen() ? 0 : CHROME_HEIGHT + bookmarks + this.findBarHeight;
     return {
       x: 0,
       y: offset,
@@ -1010,6 +1021,9 @@ class BrowserWindowController {
     const previous = this.activeTab();
     if (previous) {
       previous.lastActiveAt = Date.now();
+      if (previous.id !== tabId) {
+        this.exitPageFullscreen();
+      }
     }
     this.activeTabId = tabId;
     const active = this.activeTab();
@@ -1600,9 +1614,7 @@ class BrowserWindowController {
   }
 
   showFindBar() {
-    if (this.win && !this.win.isDestroyed()) {
-      this.win.webContents.send('browser:open-find');
-    }
+    this.withVisibleChrome(() => this.win.webContents.send('browser:open-find'));
   }
 
   findInPage(text, options = {}) {
@@ -2109,10 +2121,48 @@ class BrowserWindowController {
   }
 
   focusAddressBar() {
-    if (this.win && !this.win.isDestroyed()) {
+    this.withVisibleChrome(() => {
       this.win.webContents.focus();
       this.win.webContents.send('browser:focus-address');
+    });
+  }
+
+  exitPageFullscreen() {
+    const contents = this.fullscreenPage;
+    if (!contents || contents.isDestroyed()) {
+      return null;
     }
+    return contents.executeJavaScriptInIsolatedWorld(1001, [
+      { code: 'document.fullscreenElement ? document.exitFullscreen() : undefined' },
+    ]).catch(() => {});
+  }
+
+  toggleFullscreen() {
+    if (this.exitPageFullscreen()) {
+      return;
+    }
+    if (this.win && !this.win.isDestroyed()) {
+      this.win.setFullScreen(!this.win.isFullScreen());
+    }
+  }
+
+  async withVisibleChrome(action) {
+    const exitingPage = this.exitPageFullscreen();
+    if (exitingPage) {
+      await exitingPage;
+    }
+    if (!this.win || this.win.isDestroyed()) {
+      return;
+    }
+    if (this.win.isFullScreen()) {
+      this.win.once('leave-full-screen', () => {
+        this.pushState(true);
+        action();
+      });
+      this.win.setFullScreen(false);
+      return;
+    }
+    action();
   }
 
   openManager() {

@@ -87,8 +87,12 @@ html[data-animations="false"] *::after {
   user-select: none;
 }
 
-html[data-fullscreen="true"] .titlebar {
-  padding-right: 8px;
+html[data-fullscreen="true"] :is(.titlebar, .toolbar, .bookmarks-bar, .findbar) {
+  display: none;
+}
+
+html[data-fullscreen="true"] .surface {
+  height: 100vh;
 }
 
 .tabstrip {
