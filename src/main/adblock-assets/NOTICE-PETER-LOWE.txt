@@ -1,0 +1,22 @@
+Peter Lowe's Ad and tracking server list - permission notice
+============================================================
+
+Upstream list:
+  https://pgl.yoyo.org/adservers/
+  https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&mimetype=plaintext&showintro=0
+
+Inclusion policy (not a licence):
+  https://pgl.yoyo.org/adservers/policy.php
+
+Attribution:
+  Peter Lowe - pgl@yoyo.org - https://pgl.yoyo.org/
+
+The list is not published under an SPDX licence. The author explicitly permits
+combining and republishing it. The main page at https://pgl.yoyo.org/adservers/
+states:
+
+  "Feel free to combine this list with yours or lists from other sites and put
+  it up on the web, though!"
+
+Cerberus therefore redistributes a compiled/transformed form of this list with
+attribution to Peter Lowe. No endorsement by the author is implied.

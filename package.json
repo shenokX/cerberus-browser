@@ -1,0 +1,99 @@
+{
+  "name": "cerberus-browser",
+  "productName": "Cerberus",
+  "version": "0.3.0",
+  "description": "Cerberus: a Chromium-based desktop browser with isolated profiles, shared passwords and burnable sessions",
+  "main": "src/main/main.js",
+  "author": "shenokX",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "check:text": "node scripts/check-text.js",
+    "build:adblock": "node scripts/build-adblock-engine.js",
+    "test:unit": "node --test tests/unit",
+    "test:e2e": "node tests/e2e/run.js",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win --x64"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3",
+    "adm-zip": "0.6.1",
+    "tldts": "7.6.1"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.65.1"
+  },
+  "build": {
+    "appId": "ru.shenok.cerberus",
+    "productName": "Cerberus",
+    "copyright": "Copyright 2026 shenokX",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "README.md"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "ru",
+      "en-US"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "loadBrowserProcessSpecificV8Snapshot": false,
+      "grantFileProtocolExtraPrivileges": true
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "CerberusSetup-${version}-${arch}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cerberus",
+      "uninstallDisplayName": "Cerberus",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "ru_RU",
+        "en_US"
+      ],
+      "language": "1049"
+    },
+    "portable": {
+      "artifactName": "CerberusPortable-${version}.${ext}",
+      "requestExecutionLevel": "user"
+    }
+  }
+}

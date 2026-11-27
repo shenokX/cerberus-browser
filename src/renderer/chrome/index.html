@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Cerberus</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="../shared/select.css" />
+  </head>
+  <body>
+    <header class="titlebar">
+      <div class="tabstrip" id="tabstrip" aria-label="Вкладки">
+        <button
+          class="newtab-button"
+          id="newTabBtn"
+          type="button"
+          title="Новая вкладка (Ctrl+T)"
+          aria-label="Новая вкладка"
+        >
+          <span data-icon="plus" data-icon-size="16"></span>
+        </button>
+      </div>
+      <button class="strip-profile" id="managerBtn" type="button" title="Профили" aria-label="Профили">
+        <span class="strip-avatar" id="profileAvatar"></span>
+      </button>
+    </header>
+
+    <div class="toolbar">
+      <div class="nav-group">
+        <button class="tool-button" id="backBtn" type="button" title="Назад (Alt+Left)" aria-label="Назад">
+          <span data-icon="back" data-icon-size="18"></span>
+        </button>
+        <button class="tool-button" id="forwardBtn" type="button" title="Вперёд (Alt+Right)" aria-label="Вперёд">
+          <span data-icon="forward" data-icon-size="18"></span>
+        </button>
+        <button class="tool-button" id="reloadBtn" type="button" title="Обновить (Ctrl+R)" aria-label="Обновить">
+          <span data-icon="reload" data-icon-size="18"></span>
+        </button>
+      </div>
+
+      <form class="address-form" id="addressForm" autocomplete="off">
+        <span class="address-security" id="securityIcon" title="Адрес"></span>
+        <input
+          class="address-input"
+          id="addressInput"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          aria-label="Адресная строка"
+          placeholder="Введите адрес или поисковый запрос"
+        />
+        <button class="address-action" id="passwordBtn" type="button" title="Сохранённый пароль для этого сайта" aria-label="Сохранённый пароль для этого сайта">
+          <span data-icon="key" data-icon-size="16"></span>
+        </button>
+        <button class="address-action" id="bookmarkBtn" type="button" title="Добавить в закладки" aria-label="Добавить в закладки">
+          <span data-icon="star" data-icon-size="16"></span>
+        </button>
+        <button class="address-action" id="fireproofBtn" type="button" title="Сделать огнеупорным" aria-label="Сделать огнеупорным">
+          <span data-icon="shield" data-icon-size="16"></span>
+        </button>
+        <div class="suggestions hidden" id="addressSuggestions" role="listbox" aria-label="Подсказки адреса"></div>
+      </form>
+
+      <div class="toolbar-actions">
+        <div class="pinned-extensions" id="pinnedExtensions"></div>
+        <button class="tool-button store-install hidden" id="storeInstallBtn" type="button" title="Установить расширение из официального Chrome Web Store" aria-label="Установить в Cerberus">
+          <span data-icon="download" data-icon-size="16"></span>
+          <span class="store-install-label">Установить в Cerberus</span>
+        </button>
+        <button class="tool-button" id="adblockBtn" type="button" title="Блокировка рекламы выключена" aria-label="Выкл: блокировка рекламы выключена">
+          <span data-icon="shield" data-icon-size="18"></span>
+          <span class="adblock-state-label">Выкл</span>
+        </button>
+        <button class="tool-button danger" id="burnBtn" type="button" title="Сжечь данные" aria-label="Сжечь данные">
+          <span data-icon="fire" data-icon-size="18"></span>
+        </button>
+        <button class="tool-button" id="extensionsBtn" type="button" title="Расширения (Ctrl+Shift+E)" aria-label="Расширения">
+          <span data-icon="puzzle" data-icon-size="18"></span>
+        </button>
+        <button class="tool-button" id="menuBtn" type="button" title="Меню" aria-label="Меню">
+          <span data-icon="more" data-icon-size="18"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="bookmarks-bar hidden" id="bookmarksBar" aria-label="Панель закладок"></div>
+
+    <div class="findbar hidden" id="findbar">
+      <span class="findbar-icon" data-icon="search" data-icon-size="16"></span>
+      <input
+        class="findbar-input"
+        id="findInput"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+        aria-label="Найти на странице"
+        placeholder="Найти на странице"
+      />
+      <span class="findbar-count" id="findCount">0/0</span>
+      <button class="findbar-button" id="findPrevBtn" type="button" title="Предыдущее совпадение (Shift+Enter)" aria-label="Предыдущее совпадение">
+        <span data-icon="arrowUp" data-icon-size="14"></span>
+      </button>
+      <button class="findbar-button" id="findNextBtn" type="button" title="Следующее совпадение (Enter)" aria-label="Следующее совпадение">
+        <span data-icon="arrowDown" data-icon-size="14"></span>
+      </button>
+      <button class="findbar-button" id="findCloseBtn" type="button" title="Закрыть поиск (Esc)" aria-label="Закрыть поиск">
+        <span data-icon="close" data-icon-size="14"></span>
+      </button>
+    </div>
+
+    <main class="surface">
+      <section class="newtab" id="newTabPage">
+        <div class="newtab-inner">
+          <div class="newtab-brand">
+            <div class="newtab-mark" data-icon="logo" data-icon-size="64"></div>
+            <div class="newtab-brand-text">
+              <h1>Cerberus</h1>
+              <div class="newtab-profile" id="newtabProfile"></div>
+            </div>
+          </div>
+
+          <form class="newtab-search" id="newtabForm" autocomplete="off">
+            <span class="newtab-search-icon" data-icon="search" data-icon-size="20"></span>
+            <input
+              id="newtabInput"
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              aria-label="Поиск или адрес"
+              placeholder="Поиск или адрес сайта"
+            />
+            <button class="btn btn-primary" type="submit">Перейти</button>
+          </form>
+
+          <section class="shortcuts" id="shortcuts" aria-labelledby="shortcutsTitle">
+            <div class="shortcuts-head">
+              <div class="shortcuts-heading">
+                <h2 id="shortcutsTitle">Быстрый доступ</h2>
+                <span class="shortcuts-count" id="shortcutsCount"></span>
+              </div>
+              <div class="shortcuts-tools">
+                <button
+                  class="shortcut-tool"
+                  id="shortcutAddBtn"
+                  type="button"
+                  title="Добавить сайт из закладок"
+                  aria-label="Добавить сайт из закладок"
+                >
+                  <span data-icon="plus" data-icon-size="14"></span>
+                  <span>Добавить</span>
+                </button>
+                <button
+                  class="shortcut-tool"
+                  id="shortcutEditBtn"
+                  type="button"
+                  title="Изменить быстрый доступ"
+                  aria-label="Изменить быстрый доступ"
+                  aria-pressed="false"
+                >
+                  <span data-icon="edit" data-icon-size="14"></span>
+                  <span>Изменить</span>
+                </button>
+              </div>
+            </div>
+            <div class="shortcuts-grid" id="shortcutsGrid"></div>
+          </section>
+
+          <div class="tiles-label hidden" id="newtabTilesLabel"></div>
+          <div class="tiles" id="newtabTiles"></div>
+
+          <div class="newtab-quick" id="newtabActions">
+            <button class="quick-action" type="button" data-page="history">
+              <span class="quick-icon" data-icon="history" data-icon-size="16"></span>
+              <span>История</span>
+            </button>
+            <button class="quick-action" type="button" data-page="bookmarks">
+              <span class="quick-icon" data-icon="bookmark" data-icon-size="16"></span>
+              <span>Закладки</span>
+            </button>
+            <button class="quick-action" type="button" data-page="downloads">
+              <span class="quick-icon" data-icon="download" data-icon-size="16"></span>
+              <span>Загрузки</span>
+            </button>
+            <button class="quick-action" type="button" data-page="extensions">
+              <span class="quick-icon" data-icon="puzzle" data-icon-size="16"></span>
+              <span>Расширения</span>
+            </button>
+            <button class="quick-action" type="button" data-page="passwords">
+              <span class="quick-icon" data-icon="key" data-icon-size="16"></span>
+              <span>Пароли</span>
+            </button>
+            <button class="quick-action" type="button" data-page="settings">
+              <span class="quick-icon" data-icon="settings" data-icon-size="16"></span>
+              <span>Настройки</span>
+            </button>
+          </div>
+
+          <p class="newtab-note" id="newtabNote"></p>
+        </div>
+      </section>
+
+      <section class="error-page hidden" id="errorPage">
+        <div class="error-inner">
+          <div class="error-mark" id="errorMark" data-icon="warning" data-icon-size="40"></div>
+          <h1 id="errorTitle"></h1>
+          <p class="error-text" id="errorText"></p>
+          <div class="error-actions">
+            <button class="btn btn-primary" id="errorRetry" type="button">Повторить</button>
+            <button class="btn btn-secondary" id="errorBack" type="button">Назад</button>
+          </div>
+          <p class="error-detail" id="errorDetail"></p>
+        </div>
+      </section>
+
+      <section class="page hidden" id="page">
+        <header class="page-head">
+          <div class="page-head-inner">
+            <div class="page-heading">
+              <h1 id="pageTitle"></h1>
+              <p id="pageSubtitle"></p>
+            </div>
+            <div class="page-tools" id="pageTools"></div>
+          </div>
+        </header>
+        <div class="page-body" id="pageBody"></div>
+      </section>
+      <div class="surface-snapshot hidden" id="surfaceSnapshot" aria-hidden="true"></div>
+    </main>
+
+    <div class="menu-popup hidden" id="menuPopup" role="menu"></div>
+    <div class="menu-popup extensions-menu hidden" id="extensionsMenu" role="menu" aria-label="Расширения"></div>
+    <div id="modalRoot"></div>
+    <div class="toast-root" id="toastRoot" aria-live="polite"></div>
+
+    <script src="../../shared/catalog.js"></script>
+    <script src="../../shared/appearance.js"></script>
+    <script src="../shared/icons.js"></script>
+    <script src="../shared/select.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

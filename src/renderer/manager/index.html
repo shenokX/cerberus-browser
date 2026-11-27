@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Cerberus</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="extension-settings.css" />
+    <link rel="stylesheet" href="../shared/select.css" />
+  </head>
+  <body>
+    <header class="titlebar">
+      <div class="titlebar-brand">
+        <span class="brand-mark" data-icon="logo" data-icon-size="16"></span>
+        <span class="titlebar-name">Cerberus</span>
+      </div>
+      <div class="titlebar-drag"></div>
+    </header>
+
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-head">
+          <div class="sidebar-logo" data-icon="logo" data-icon-size="32"></div>
+          <div class="sidebar-heading">
+            <div class="sidebar-title">Cerberus</div>
+            <div class="sidebar-caption">Профили браузера</div>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Разделы">
+          <button class="nav-item is-active" type="button" data-view="profiles">
+            <span class="nav-icon" data-icon="user"></span>
+            <span>Профили</span>
+          </button>
+          <button class="nav-item" type="button" data-view="settings">
+            <span class="nav-icon" data-icon="settings"></span>
+            <span>Настройки</span>
+          </button>
+          <button class="nav-item" type="button" data-view="about">
+            <span class="nav-icon" data-icon="info"></span>
+            <span>О программе</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <button class="sidebar-data" type="button" id="openDataFolder" title="Открыть папку данных">
+            <span class="nav-icon" data-icon="folder"></span>
+            <span class="sidebar-data-text">
+              <span class="sidebar-data-label">Данные</span>
+              <span class="sidebar-data-path" id="sidebarDataPath"></span>
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="content">
+        <section class="view" id="view-profiles">
+          <header class="view-head">
+            <div class="view-heading">
+              <h1>Профили</h1>
+              <p class="view-subtitle" id="profilesSubtitle">Загрузка</p>
+            </div>
+            <div class="view-actions">
+              <label class="search-box">
+                <span class="search-icon" data-icon="search"></span>
+                <input id="profileSearch" type="search" placeholder="Найти профиль" autocomplete="off" spellcheck="false" />
+              </label>
+              <button class="btn btn-primary" type="button" id="newProfileBtn">
+                <span class="btn-icon" data-icon="plus"></span>
+                <span>Новый профиль</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="migration-banner hidden" id="migrationBanner">
+            <span class="migration-mark" data-icon="logo" data-icon-size="24"></span>
+            <div class="migration-text">
+              <strong>Данные Kedr перенесены</strong>
+              <span id="migrationText"></span>
+            </div>
+            <button class="icon-btn" type="button" id="migrationClose" title="Скрыть" aria-label="Скрыть">
+              <span data-icon="close" data-icon-size="16"></span>
+            </button>
+          </div>
+
+          <div class="migration-banner pending-link-banner hidden" id="pendingLinkBanner">
+            <span class="migration-mark" data-icon="link" data-icon-size="24"></span>
+            <div class="migration-text">
+              <strong>Ссылка из Windows</strong>
+              <span id="pendingLinkText"></span>
+            </div>
+            <button class="icon-btn" type="button" id="pendingLinkDismiss" title="Не открывать" aria-label="Не открывать">
+              <span data-icon="close" data-icon-size="16"></span>
+            </button>
+          </div>
+
+          <p class="view-hint">Нажмите на карточку, чтобы открыть профиль. Shift + клик открывает новое окно.</p>
+
+          <div class="profiles-grid" id="profilesGrid"></div>
+
+          <div class="empty-state hidden" id="emptyState">
+            <div class="empty-art" data-icon="logo" data-icon-size="64"></div>
+            <h2 id="emptyTitle">Создайте первый профиль</h2>
+            <p id="emptyText">
+              В каждом профиле свои cookies, входы, история, закладки, расширения и разрешения сайтов.
+            </p>
+            <button class="btn btn-primary" type="button" id="emptyCreateBtn">
+              <span class="btn-icon" data-icon="plus"></span>
+              <span>Создать профиль</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="view hidden" id="view-settings">
+          <header class="view-head">
+            <div class="view-heading">
+              <h1>Настройки</h1>
+              <p class="view-subtitle">
+                Общие параметры приложения, пароли и расширения. Разрешения сайтов задаются отдельно в каждом профиле.
+              </p>
+            </div>
+          </header>
+
+          <nav class="settings-tabs" id="settingsTabs" aria-label="Разделы настроек">
+            <button class="settings-tab is-active" type="button" data-settings-tab="general">
+              <span data-icon="settings" data-icon-size="15"></span>
+              <span>Общие</span>
+            </button>
+            <button class="settings-tab" type="button" data-settings-tab="browser">
+              <span data-icon="globe" data-icon-size="15"></span>
+              <span>Браузер</span>
+            </button>
+            <button class="settings-tab" type="button" data-settings-tab="appearance">
+              <span data-icon="sun" data-icon-size="15"></span>
+              <span>Оформление</span>
+            </button>
+            <button class="settings-tab" type="button" data-settings-tab="passwords">
+              <span data-icon="key" data-icon-size="15"></span>
+              <span>Пароли</span>
+            </button>
+            <button class="settings-tab" type="button" data-settings-tab="extensions">
+              <span data-icon="puzzle" data-icon-size="15"></span>
+              <span>Расширения</span>
+            </button>
+          </nav>
+
+          <section class="settings-pane" data-settings-pane="general">
+            <div class="settings-grid">
+              <section class="panel">
+                <h2>Запуск и окна</h2>
+                <p class="panel-note">
+                  Когда окно выбора профилей остаётся открытым, можно запустить несколько профилей подряд и видеть, какие из них уже работают.
+                </p>
+                <div class="setting-row setting-row-first">
+                  <div class="setting-text">
+                    <strong>Оставлять окно открытым</strong>
+                    <span id="pickerState">Окно остаётся открытым после запуска профиля.</span>
+                  </div>
+                  <label class="switch">
+                    <input id="keepPickerOpen" type="checkbox" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-text">
+                    <strong id="startupLabel">Запускать при входе в Windows</strong>
+                    <span id="startupState">Проверяем состояние автозапуска Windows...</span>
+                  </div>
+                  <label class="switch">
+                    <input
+                      id="startupToggle"
+                      type="checkbox"
+                      aria-labelledby="startupLabel"
+                      aria-describedby="startupState"
+                    />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <p class="panel-note panel-note-after">
+                  Запуск при входе открывает выбор профилей. Это та же запись Cerberus, что и в Диспетчере задач в разделе «Автозагрузка приложений».
+                </p>
+              </section>
+
+              <section class="panel">
+                <h2>Ссылки из Windows</h2>
+                <p class="panel-note">
+                  Ссылки из других приложений открываются только после выбора профиля или в последнем использованном профиле.
+                </p>
+                <label class="field">
+                  <span>Куда открывать ссылки</span>
+                  <select id="externalLinkModeSelect">
+                    <option value="ask">Спрашивать и показывать в менеджере</option>
+                    <option value="recent">В последнем использованном профиле</option>
+                  </select>
+                </label>
+              </section>
+
+              <section class="panel">
+                <h2>Данные</h2>
+                <p class="panel-note">
+                  Профили, сессии, история, закладки и расширения хранятся только на этом компьютере.
+                </p>
+                <span class="field-label">Текущая папка</span>
+                <div class="data-path" id="settingsDataPath"></div>
+                <div class="panel-actions">
+                  <button class="btn btn-secondary" type="button" id="settingsChangeData">
+                    <span class="btn-icon" data-icon="folder"></span>
+                    <span>Изменить папку...</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="settingsOpenData">
+                    <span class="btn-icon" data-icon="folder"></span>
+                    <span>Открыть папку данных</span>
+                  </button>
+                </div>
+                <p class="panel-note panel-note-after" id="settingsDataChangeNote">
+                  При смене папки Cerberus перезапустится. Данные будут перенесены при следующем запуске, исходная папка останется на месте как резервная копия.
+                </p>
+              </section>
+
+              <section class="panel panel-danger">
+                <h2>Завершение работы</h2>
+                <p class="panel-note">
+                  После закрытия последнего окна Cerberus завершает работу. Работа в фоне и иконка в области
+                  уведомлений не используются.
+                </p>
+                <div class="panel-actions">
+                  <button class="btn btn-danger" type="button" id="quitBtn">
+                    <span class="btn-icon" data-icon="power"></span>
+                    <span>Выйти из Cerberus</span>
+                  </button>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="settings-pane hidden" data-settings-pane="browser">
+            <div class="settings-grid">
+              <section class="panel">
+                <h2>Поиск</h2>
+                <p class="panel-note">Поисковая система для адресной строки и новой вкладки.</p>
+                <label class="field">
+                  <span>Поисковая система</span>
+                  <select id="searchEngineSelect"></select>
+                </label>
+              </section>
+
+              <section class="panel">
+                <h2>Браузер по умолчанию</h2>
+                <p class="panel-note" id="defaultBrowserNote">
+                  Проверяем регистрацию Cerberus в Windows. Приложение не меняет выбор Windows без вашего участия.
+                </p>
+                <div class="status-line" id="defaultBrowserStatus">Проверяем параметры системы Windows...</div>
+                <div class="panel-actions">
+                  <button class="btn btn-secondary" type="button" id="openDefaultAppsBtn">
+                    <span class="btn-icon" data-icon="external"></span>
+                    <span>Открыть параметры Windows</span>
+                  </button>
+                </div>
+              </section>
+
+              <section class="panel panel-wide">
+                <h2>Вкладки и память</h2>
+                <p class="panel-note">
+                  Значки вкладок и анимации остаются в разделе оформления. Здесь задаются панель закладок и заморозка фоновых вкладок.
+                </p>
+                <div class="setting-row setting-row-first">
+                  <div class="setting-text">
+                    <strong>Панель закладок</strong>
+                    <span>Показывать закладки под адресной строкой.</span>
+                  </div>
+                  <label class="switch">
+                    <input id="bookmarksBarToggle" type="checkbox" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-text">
+                    <strong>Заморозка неактивных вкладок</strong>
+                    <span>Освобождать память фоновых вкладок. Формы, звук и загрузки не замораживаются.</span>
+                  </div>
+                  <select id="tabFreezeSelect" class="inline-select"></select>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-text">
+                    <strong>Замораживать закреплённые вкладки</strong>
+                    <span>По умолчанию закреплённые вкладки остаются активными.</span>
+                  </div>
+                  <label class="switch">
+                    <input id="freezePinnedToggle" type="checkbox" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <label class="field field-block">
+                  <span>Не замораживать сайты</span>
+                  <textarea id="freezeWhitelistInput" class="text-input settings-textarea" rows="3" spellcheck="false" placeholder="example.com"></textarea>
+                </label>
+                <div class="panel-actions">
+                  <button class="btn btn-secondary" type="button" id="freezeWhitelistSave">Сохранить список</button>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="settings-pane hidden" data-settings-pane="appearance">
+            <div class="settings-grid">
+              <section class="panel panel-wide">
+                <h2>Оформление</h2>
+                <p class="panel-note">Палитра и набор иконок применяются ко всем окнам и профилям.</p>
+                <div class="palette-grid" id="appearancePaletteGrid"></div>
+                <div class="panel-actions appearance-actions" id="appearancePaletteActions">
+                  <button class="btn btn-secondary" type="button" id="appearanceNew">
+                    <span class="btn-icon" data-icon="plus"></span>
+                    <span>Создать из набора</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="appearanceEdit">
+                    <span class="btn-icon" data-icon="edit"></span>
+                    <span>Изменить</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="appearanceDelete">
+                    <span class="btn-icon" data-icon="trash"></span>
+                    <span>Удалить</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="appearanceImport">
+                    <span class="btn-icon" data-icon="upload"></span>
+                    <span>Импорт</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="appearanceExport">
+                    <span class="btn-icon" data-icon="download"></span>
+                    <span>Экспорт</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="appearanceReset">
+                    <span class="btn-icon" data-icon="reload"></span>
+                    <span>Сбросить</span>
+                  </button>
+                </div>
+
+                <div class="setting-block">
+                  <span class="field-label">Набор иконок</span>
+                  <div class="pack-grid" id="appearanceIconPackGrid"></div>
+                </div>
+                <div class="panel-actions appearance-actions" id="appearanceIconActions">
+                  <button class="btn btn-secondary" type="button" id="appearanceImportIcons">
+                    <span class="btn-icon" data-icon="upload"></span>
+                    <span>Импорт набора</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="appearanceExportIcons">
+                    <span class="btn-icon" data-icon="download"></span>
+                    <span>Экспорт набора</span>
+                  </button>
+                  <button class="btn btn-secondary" type="button" id="appearanceDeleteIcons">
+                    <span class="btn-icon" data-icon="trash"></span>
+                    <span>Удалить набор</span>
+                  </button>
+                </div>
+
+                <label class="field">
+                  <span>Размер иконок</span>
+                  <select id="iconScaleSelect"></select>
+                </label>
+                <div class="setting-row">
+                  <div class="setting-text">
+                    <strong>Анимации</strong>
+                    <span>Плавные переходы и подсветка.</span>
+                  </div>
+                  <label class="switch">
+                    <input id="animationsToggle" type="checkbox" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-text">
+                    <strong>Значки сайтов на вкладках</strong>
+                    <span>Показывать значки страниц слева от названия.</span>
+                  </div>
+                  <label class="switch">
+                    <input id="tabIconsToggle" type="checkbox" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="settings-pane hidden" data-settings-pane="passwords">
+            <section class="panel">
+              <div class="panel-head-row">
+                <div>
+                  <h2>Пароли</h2>
+                  <p class="panel-note">
+                    Пароли доступны во всех профилях и показываются только по запросу.
+                  </p>
+                </div>
+              </div>
+              <div class="panel-actions">
+                <button class="btn btn-primary" type="button" id="addPasswordBtn">
+                  <span class="btn-icon" data-icon="plus"></span>
+                  <span>Добавить пароль</span>
+                </button>
+                <div class="action-group">
+                  <button class="btn btn-secondary" type="button" id="importPasswordsBtn">Импорт CSV</button>
+                  <button class="btn btn-secondary" type="button" id="exportPasswordsBtn">Экспорт CSV</button>
+                </div>
+              </div>
+              <div class="list-status" id="passwordsStatus" aria-live="polite"></div>
+              <div class="password-list" id="passwordsList"></div>
+              <div class="empty-inline hidden" id="passwordsEmpty">
+                <strong>Пока нет сохранённых паролей</strong>
+                <span>Добавьте запись вручную или импортируйте CSV из другого браузера.</span>
+              </div>
+            </section>
+          </section>
+
+          <section class="settings-pane hidden" data-settings-pane="extensions">
+            <section class="panel ext-panel">
+              <div class="panel-head-row ext-head-row">
+                <div class="ext-heading">
+                  <h2>Расширения</h2>
+                  <p class="panel-note ext-profile-summary" id="extensionsProfileSummary">
+                    Выберите профиль, чтобы устанавливать и включать расширения.
+                  </p>
+                </div>
+                <label class="field profile-select-field">
+                  <span>Профиль</span>
+                  <select id="extensionProfileSelect"></select>
+                </label>
+              </div>
+
+              <section class="ext-install-card" aria-labelledby="extensionsInstallTitle">
+                <div class="ext-block-head">
+                  <h3 id="extensionsInstallTitle">Установка</h3>
+                  <p class="ext-block-note" id="extensionsInstallNote">
+                    Папка, файл ZIP или CRX и Chrome Web Store.
+                  </p>
+                </div>
+                <div class="ext-install-grid">
+                  <button class="ext-install-option" type="button" id="installExtensionFolder" data-action="install-folder">
+                    <span class="ext-install-icon" data-icon="folder" data-icon-size="18"></span>
+                    <span class="ext-install-text">
+                      <strong>Установить из папки</strong>
+                      <span>Распакованное расширение</span>
+                    </span>
+                  </button>
+                  <button class="ext-install-option" type="button" id="installExtensionFile" data-action="install-file">
+                    <span class="ext-install-icon" data-icon="upload" data-icon-size="18"></span>
+                    <span class="ext-install-text">
+                      <strong>Установить из ZIP или CRX</strong>
+                      <span>Файл расширения</span>
+                    </span>
+                  </button>
+                  <div class="ext-store-install">
+                    <label class="ext-store-label" for="extensionStoreInput">Chrome Web Store</label>
+                    <div class="ext-store-row">
+                      <input id="extensionStoreInput" class="text-input" type="text" placeholder="Ссылка или ID расширения" autocomplete="off" spellcheck="false" />
+                      <button class="btn btn-primary" type="button" id="installExtensionStore" data-action="install-store">
+                        Установить из Store
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <div class="list-status" id="extensionsStatus" aria-live="polite"></div>
+
+              <section class="ext-section" id="extensionsInstalledSection">
+                <div class="ext-section-head">
+                  <div class="ext-section-title">
+                    <h3>В профиле</h3>
+                    <span class="ext-count" id="extensionsInstalledCount">0</span>
+                  </div>
+                </div>
+                <div class="extension-list ext-card-list" id="extensionsList"></div>
+                <div class="empty-inline hidden" id="extensionsEmpty">
+                  <strong>Расширения не установлены</strong>
+                  <span>Установите расширение в этот профиль или примените общий набор.</span>
+                </div>
+              </section>
+
+              <section class="ext-section" id="extensionsSharedSection">
+                <div class="ext-section-head">
+                  <div class="ext-section-title">
+                    <h3>Общий набор</h3>
+                    <span class="ext-count" id="sharedExtensionsCount">0</span>
+                  </div>
+                </div>
+                <p class="ext-section-note">
+                  Общий набор предлагает расширение всем профилям. Настройки, разрешения и данные остаются отдельными в каждом профиле.
+                </p>
+                <div class="extension-list ext-card-list" id="sharedExtensionsList"></div>
+                <div class="empty-inline hidden" id="sharedExtensionsEmpty">
+                  <strong>Общий набор пуст</strong>
+                  <span>Нажмите «Применить ко всем» у установленного расширения, чтобы добавить его в общий набор.</span>
+                </div>
+              </section>
+            </section>
+          </section>
+
+          <section class="settings-pane hidden" id="settingsBlockerSlot" data-settings-pane="blocker"></section>
+        </section>
+
+        <section class="view hidden" id="view-about">
+          <header class="view-head">
+            <div class="view-heading">
+              <h1>О программе</h1>
+              <p class="view-subtitle">Cerberus с отдельными профилями, общими паролями и сгорающими сессиями</p>
+            </div>
+          </header>
+
+          <div class="settings-grid about-grid">
+            <section class="panel about-main">
+              <div class="about-brand">
+                <div class="about-mark" data-icon="logo" data-icon-size="64"></div>
+                <div>
+                  <h2>Cerberus</h2>
+                  <p id="aboutVersion">Версия</p>
+                </div>
+              </div>
+              <p>
+                Настольный браузер для Windows с менеджером профилей. Каждый профиль получает отдельную
+                сессию Chromium: cookies, входы, историю, закладки, хранилища, разрешения и расширения.
+              </p>
+              <p>
+                Интерфейс и менеджер профилей собственные. Страницы отображает Chromium, оболочка хранит
+                профили и сессии отдельно от веб-страниц.
+              </p>
+            </section>
+
+            <section class="panel">
+              <h2>Компоненты</h2>
+              <dl class="version-list" id="aboutVersions"></dl>
+              <p class="panel-note panel-note-after">
+                Chromium отображает страницы, V8 выполняет скрипты. Node нужен только оболочке для профилей
+                и окон и недоступен страницам.
+              </p>
+            </section>
+
+            <section class="panel">
+              <h2>Профили</h2>
+              <ul class="plain-list">
+                <li>Несколько профилей открываются одновременно, у каждого свои окна и данные.</li>
+                <li>Сгорающий профиль удаляет историю, cookies и кэш при закрытии. Пароли и закладки остаются.</li>
+                <li>Огнеупорные сайты сохраняют вход при сжигании данных.</li>
+                <li>Общие пароли доступны во всех профилях, где включена эта настройка.</li>
+              </ul>
+            </section>
+
+            <section class="panel">
+              <h2>Безопасность</h2>
+              <ul class="plain-list">
+                <li>Сайты изолированы друг от друга.</li>
+                <li>Страницы не получают доступ к файлам и настройкам браузера.</li>
+                <li>Служебные команды интерфейса ограничены.</li>
+                <li>Пароли хранятся в защищённом хранилище Windows.</li>
+              </ul>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="modalRoot"></div>
+    <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+    <script src="../../shared/catalog.js"></script>
+    <script src="../../shared/appearance.js"></script>
+    <script src="../shared/icons.js"></script>
+    <script src="../shared/select.js"></script>
+    <script src="app.js"></script>
+    <script src="blocker-settings.js"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Cerberus Test Extension",
+  "version": "1.0.0",
+  "description": "Тестовое расширение для проверки установки, обновления и изоляции профилей.",
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "icons": {
+    "16": "icon16.png"
+  },
+  "action": {
+    "default_title": "Cerberus Test Extension",
+    "default_icon": "icon16.png",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

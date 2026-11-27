@@ -1,0 +1,15 @@
+node_modules/
+dist/
+artifacts/
+coverage/
+.test-data*/
+.test-output/
+.install-test/
+.test-localappdata/
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
