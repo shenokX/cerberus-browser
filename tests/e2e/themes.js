@@ -68,7 +68,7 @@ async function main() {
     const background = await browser.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
     );
-    if (background !== '#f4f1f8') {
+    if (background !== '#f2f3f4') {
       throw new Error(`Токены не применились: ${background}`);
     }
 
@@ -135,7 +135,7 @@ async function main() {
     await waitFor(
       () =>
         browser.evaluate(
-          () => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#f4f1f8',
+          () => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#f2f3f4',
         ),
       5000,
       'возврат к стандартной палитре',
@@ -163,7 +163,7 @@ async function main() {
     await waitFor(
       () =>
         browser.evaluate(
-          () => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#f4f1f8',
+          () => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#f2f3f4',
         ),
       5000,
       'возврат к стандартной палитре после новых',

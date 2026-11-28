@@ -65,7 +65,7 @@ html[data-animations="false"] *::after {
   align-items: center;
   gap: 10px;
   padding: 0 150px 0 12px;
-  background: var(--bg);
+  background: var(--titlebar, var(--chrome-bg));
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
   user-select: none;
@@ -488,22 +488,12 @@ h1 {
   border-radius: var(--radius);
   background: var(--surface);
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.profile-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--profile-color, var(--accent));
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .profile-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 6px 20px rgba(36, 19, 56, 0.09);
+  box-shadow: 0 6px 20px rgba(20, 28, 36, 0.08);
 }
 
 html[data-theme="dark"] .profile-card:hover {
@@ -659,6 +649,19 @@ html[data-theme="dark"] .profile-card:hover {
 
 .profile-card-foot .btn-primary {
   flex: 1;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.profile-card-foot .btn-primary:hover {
+  background: var(--surface-3);
+  border-color: var(--muted);
+}
+
+.profile-card-foot .btn-primary:focus-visible {
+  background: var(--surface-3);
+  border-color: var(--focus);
 }
 
 .profile-card-foot .btn-secondary {
@@ -794,7 +797,7 @@ html[data-theme="dark"] .profile-card:hover {
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .palette-card:hover,
@@ -1045,7 +1048,7 @@ html[data-theme="dark"] .profile-card:hover {
 .segmented button.is-active {
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(36, 19, 56, 0.12);
+  box-shadow: 0 1px 3px rgba(20, 28, 36, 0.1);
 }
 
 .field {
@@ -1279,7 +1282,7 @@ html[data-theme="dark"] .profile-card:hover {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(23, 17, 31, 0.55);
+  background: rgba(10, 14, 18, 0.55);
 }
 
 .modal {
@@ -1565,7 +1568,7 @@ html[data-theme="dark"] .profile-card:hover {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 6px 18px rgba(36, 19, 56, 0.06);
+  box-shadow: 0 6px 18px rgba(20, 28, 36, 0.06);
 }
 
 .settings-tab {

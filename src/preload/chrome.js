@@ -18,6 +18,9 @@ function subscribe(channel, callback) {
 
 const api = {
   getState: () => invoke('browser:state'),
+  windowControl: process.platform === 'win32'
+    ? (action) => invoke('window:control', { action })
+    : undefined,
   newTab: (url) => invoke('browser:new-tab', url ? { url } : {}),
   navigate: (input) => invoke('browser:navigate', { input }),
   suggest: (query) => invoke('browser:suggest', { query }),
@@ -92,6 +95,15 @@ const api = {
   removePassword: (id) => invoke('browser:password-remove', { id }),
   exportPasswords: () => invoke('browser:password-export'),
   importPasswords: () => invoke('browser:password-import'),
+  openAutofill: () => invoke('browser:autofill-open'),
+  chooseAutofillAccount: (requestId, accountId) =>
+    invoke('browser:autofill-choose', { requestId, accountId }),
+  cancelAutofill: (requestId, options) =>
+    invoke('browser:autofill-cancel', {
+      requestId,
+      focus: Boolean(options && options.focus),
+    }),
+  focusAutofillPage: () => invoke('browser:autofill-focus'),
   installExtension: (kind) => invoke('browser:install-extension', { kind }),
   installExtensionStore: (input) => invoke('browser:install-extension-store', { input }),
   applyExtension: (id) => invoke('browser:apply-extension', { id }),
@@ -138,6 +150,8 @@ const api = {
   onOpenFind: (callback) => subscribe('browser:open-find', callback),
   onFindResult: (callback) => subscribe('browser:find-result', callback),
   onPasswordPrompt: (callback) => subscribe('browser:password-prompt', callback),
+  onAutofillOffer: (callback) => subscribe('browser:autofill-offer', callback),
+  onAutofillClose: (callback) => subscribe('browser:autofill-close', callback),
 };
 
 contextBridge.exposeInMainWorld('cerberus', api);

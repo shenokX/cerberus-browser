@@ -6,14 +6,14 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const PROFILE_COLORS = [
-    { id: 'yellow', value: '#ffd23f', label: 'Жёлтый' },
-    { id: 'orange', value: '#ff9f1c', label: 'Оранжевый' },
-    { id: 'pink', value: '#ff3d8b', label: 'Розовый' },
-    { id: 'cyan', value: '#2ec5f2', label: 'Голубой' },
-    { id: 'violet', value: '#8b5cf6', label: 'Фиолетовый' },
-    { id: 'green', value: '#3ddc84', label: 'Зелёный' },
-    { id: 'red', value: '#ff5252', label: 'Красный' },
-    { id: 'gray', value: '#8e88a0', label: 'Серый' },
+    { id: 'yellow', value: '#866825', label: 'Жёлтый' },
+    { id: 'orange', value: '#9a6240', label: 'Оранжевый' },
+    { id: 'pink', value: '#a35173', label: 'Розовый' },
+    { id: 'cyan', value: '#2b7284', label: 'Голубой' },
+    { id: 'violet', value: '#7057a1', label: 'Фиолетовый' },
+    { id: 'green', value: '#41795f', label: 'Зелёный' },
+    { id: 'red', value: '#9e4d51', label: 'Красный' },
+    { id: 'gray', value: '#686779', label: 'Серый' },
   ];
 
   const PROFILE_ICONS = [
@@ -57,20 +57,20 @@
     {
       id: 'auto',
       label: 'Как в Cerberus',
-      swatch: '#ffd23f',
+      swatch: '#9db4c7',
       light: {
-        accent: '#4a2a78',
-        strong: '#3a1f60',
-        soft: '#ece4f7',
+        accent: '#3f5d73',
+        strong: '#334c5f',
+        soft: '#e3e9ee',
         on: '#ffffff',
-        focus: '#1d7fa3',
+        focus: '#3a6f8f',
       },
       dark: {
-        accent: '#ffd23f',
-        strong: '#ffe27a',
-        soft: '#33253f',
-        on: '#241338',
-        focus: '#2ec5f2',
+        accent: '#9db4c7',
+        strong: '#bccfdd',
+        soft: '#22303a',
+        on: '#11161a',
+        focus: '#8cc6df',
       },
     },
     {

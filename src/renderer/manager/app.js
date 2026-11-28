@@ -1,6 +1,7 @@
 'use strict';
 
 const api = window.cerberusManager;
+const updateWindowControls = window.mountWindowControls(api, showToast);
 const catalog = window.CerberusCatalog;
 const appearance = window.CerberusAppearance;
 const Icons = window.CerberusIcons;
@@ -175,6 +176,7 @@ function applyTheme() {
 function update(data) {
   app.data = data;
   applyTheme();
+  updateWindowControls?.(data.maximized);
   renderAll();
 }
 

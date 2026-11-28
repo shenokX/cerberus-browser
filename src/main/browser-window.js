@@ -14,6 +14,7 @@ const {
 } = require('electron');
 
 const { burnProfileData } = require('./burn');
+const { normalizeSite } = require('./passwords');
 const {
   parseOfficialStoreId,
   validateExtensionUrl,
@@ -55,6 +56,20 @@ const EXTENSION_POPUP_FALLBACK_WIDTH = 820;
 const EXTENSION_POPUP_FALLBACK_HEIGHT = 620;
 const EXTENSION_WINDOW_GAP = 12;
 const EXTENSION_WINDOW_MARGIN = 8;
+const AUTOFILL_REQUEST_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function passwordSiteForUrl(value) {
+  if (!/^https?:/i.test(String(value || ''))) {
+    return null;
+  }
+  try {
+    return normalizeSite(value);
+  } catch {
+    return null;
+  }
+}
+
 const MEASURE_EXTENSION_DOCUMENT = `(() => {
   const root = document.documentElement;
   const body = document.body;
@@ -288,6 +303,9 @@ class BrowserWindowController {
     this.fullscreenPage = null;
     this.overlayOpen = false;
     this.overlayRequested = false;
+    this.autofillOffer = null;
+    this.autofillOfferTimer = null;
+    this.autofillProbes = new Map();
     this.toastWindow = null;
     this.darkTheme = isDark(options.appStore.settings.theme);
     this.initialState = options.windowState || null;
@@ -395,7 +413,7 @@ class BrowserWindowController {
       show: false,
       backgroundColor: palette.background,
       titleBarStyle: 'hidden',
-      titleBarOverlay: {
+      titleBarOverlay: process.platform !== 'win32' && {
         color: palette.titleBar,
         symbolColor: palette.symbol,
         height: TAB_STRIP_HEIGHT,
@@ -417,6 +435,8 @@ class BrowserWindowController {
       if (this.closed || details.reason === 'clean-exit') {
         return;
       }
+      this.cancelAutofillOffer({ notify: false, reason: 'chrome-gone' });
+      this.endOverlay();
       logEvent('chrome-renderer-gone', {
         profileId: this.profile.id,
         windowId: this.windowId,
@@ -663,6 +683,7 @@ class BrowserWindowController {
     contents.on('will-attach-webview', (event) => event.preventDefault());
 
     contents.on('did-start-loading', () => {
+      this.invalidateAutofill(tab, 'navigation');
       tab.loading = true;
       tab.crashed = false;
       tab.formDirty = false;
@@ -694,6 +715,7 @@ class BrowserWindowController {
     });
 
     contents.on('did-navigate', (_event, url) => {
+      this.invalidateAutofill(tab, 'navigation');
       tab.url = url;
       tab.adblockBlocked = 0;
       if (/^https?:/i.test(url || '')) {
@@ -709,6 +731,7 @@ class BrowserWindowController {
       if (!isMainFrame) {
         return;
       }
+      this.invalidateAutofill(tab, 'navigation');
       tab.url = url;
       this.syncTabFromContents(tab);
       this.historyStore.add({ url, title: tab.title || url });
@@ -1011,9 +1034,390 @@ class BrowserWindowController {
     this.showActiveView();
   }
 
+  canOfferAutofill(tab) {
+    return Boolean(
+      tab &&
+        this.activeTabId === tab.id &&
+        tab.view &&
+        !tab.view.webContents.isDestroyed() &&
+        !tab.internal &&
+        /^https?:/i.test(tab.url) &&
+        this.profile.sharedPasswords !== false &&
+        this.passwordVault &&
+        this.chromeReady &&
+        this.win &&
+        !this.win.isDestroyed(),
+    );
+  }
+
+  autofillSiteForTab(tab) {
+    return tab ? passwordSiteForUrl(tab.url) : null;
+  }
+
+  autofillAccounts(tab, usernameHint) {
+    const site = this.autofillSiteForTab(tab);
+    if (!site || !this.passwordVault) {
+      return { site: null, accounts: [], usernameHint: '' };
+    }
+    const hint = String(usernameHint || '').trim().slice(0, 200);
+    const accounts = this.passwordVault
+      .listForSite(site)
+      .filter((item) => !hint || item.username === hint)
+      .slice(0, 50)
+      .map((item) => ({ id: item.id, username: item.username }));
+    return { site, accounts, usernameHint: hint };
+  }
+
+  sendToChrome(channel, payload) {
+    if (
+      this.closed ||
+      !this.win ||
+      this.win.isDestroyed() ||
+      this.win.webContents.isDestroyed() ||
+      !this.chromeReady
+    ) {
+      return false;
+    }
+    this.win.webContents.send(channel, payload);
+    return true;
+  }
+
+  clearAutofillOffer() {
+    if (this.autofillOfferTimer) {
+      clearTimeout(this.autofillOfferTimer);
+      this.autofillOfferTimer = null;
+    }
+    this.autofillOffer = null;
+  }
+
+  cancelAutofillProbes(tabId) {
+    for (const probe of [...this.autofillProbes.values()]) {
+      if (tabId && probe.tabId !== tabId) {
+        continue;
+      }
+      probe.finish(null);
+    }
+  }
+
+  cancelAutofillOffer({ notify = true, reason = '' } = {}) {
+    const offer = this.autofillOffer;
+    this.clearAutofillOffer();
+    this.cancelAutofillProbes();
+    if (!offer) {
+      return false;
+    }
+    if (notify) {
+      this.sendToChrome('browser:autofill-close', {
+        requestId: offer.requestId,
+        reason,
+      });
+    }
+    return true;
+  }
+
+  invalidateAutofill(tab, reason = '') {
+    if (tab && this.autofillOffer && this.autofillOffer.tabId === tab.id) {
+      this.cancelAutofillOffer({ notify: true, reason });
+    }
+    if (tab) {
+      this.cancelAutofillProbes(tab.id);
+    }
+  }
+
+  normalizeAutofillAnchor(tab, anchor) {
+    if (!anchor || typeof anchor !== 'object') {
+      return null;
+    }
+    const zoom = Number(tab && tab.zoom) > 0 ? Number(tab.zoom) : 1;
+    const values = ['left', 'top', 'bottom'].map((key) => Number(anchor[key]));
+    if (!values.every((value) => Number.isFinite(value))) {
+      return null;
+    }
+    const bounds = this.viewBounds();
+    const [left, top, bottom] = values.map((value) =>
+      Math.round(Math.min(Math.max(0, value), 100000) * zoom),
+    );
+    if (bottom <= top) {
+      return null;
+    }
+    return {
+      left,
+      top: bounds.y + top,
+      bottom: bounds.y + bottom,
+      viewTop: bounds.y,
+      viewBottom: bounds.y + bounds.height,
+    };
+  }
+
+  beginAutofillOffer({
+    tab,
+    source,
+    accounts,
+    site,
+    usernameHint,
+    anchor,
+    requestId: requestedId,
+  }) {
+    if (
+      !this.canOfferAutofill(tab) ||
+      !site ||
+      !Array.isArray(accounts) ||
+      accounts.length === 0
+    ) {
+      return null;
+    }
+    const documentUrl =
+      tab.view.webContents.mainFrame.url || tab.view.webContents.getURL();
+    if (!documentUrl || passwordSiteForUrl(documentUrl) !== site) {
+      return null;
+    }
+    this.cancelAutofillOffer({ notify: true, reason: 'replace' });
+    const requestId =
+      typeof requestedId === 'string' && AUTOFILL_REQUEST_PATTERN.test(requestedId)
+        ? requestedId
+        : crypto.randomUUID();
+    const offer = {
+      requestId,
+      tabId: tab.id,
+      webContentsId: tab.view.webContents.id,
+      url: documentUrl,
+      site,
+      source: source === 'toolbar' ? 'toolbar' : 'field',
+      usernameHint: String(usernameHint || '').slice(0, 200),
+      accounts: accounts.map((item) => ({ id: item.id, username: item.username })),
+      createdAt: Date.now(),
+    };
+    this.autofillOffer = offer;
+    this.autofillOfferTimer = setTimeout(() => {
+      if (this.autofillOffer && this.autofillOffer.requestId === requestId) {
+        this.cancelAutofillOffer({ notify: true, reason: 'expired' });
+      }
+    }, 120000);
+    if (this.autofillOfferTimer.unref) {
+      this.autofillOfferTimer.unref();
+    }
+    const sent = this.sendToChrome('browser:autofill-offer', {
+      requestId,
+      site,
+      source: offer.source,
+      usernameHint: offer.usernameHint,
+      accounts: offer.accounts,
+      anchor: this.normalizeAutofillAnchor(tab, anchor),
+    });
+    if (!sent) {
+      this.clearAutofillOffer();
+      return null;
+    }
+    return offer;
+  }
+
+  requestAutofillFromPage(event, payload) {
+    const tab = this.activeTab();
+    if (!this.canOfferAutofill(tab) || tab.view.webContents !== event.sender) {
+      return { shown: false };
+    }
+    const frame = event.senderFrame;
+    if (!frame || frame !== event.sender.mainFrame) {
+      return { shown: false };
+    }
+    const frameUrl = frame.url || '';
+    const documentUrl =
+      tab.view.webContents.mainFrame.url || tab.view.webContents.getURL();
+    const site = passwordSiteForUrl(frameUrl);
+    const tabSite = this.autofillSiteForTab(tab);
+    if (!site || !tabSite || site !== tabSite || frameUrl !== documentUrl) {
+      return { shown: false };
+    }
+    this.cancelAutofillOffer({ notify: true, reason: 'replace' });
+    const data = payload && typeof payload === 'object' ? payload : {};
+    const { accounts, usernameHint } = this.autofillAccounts(tab, data.username);
+    if (accounts.length === 0) {
+      return { shown: false };
+    }
+    const offer = this.beginAutofillOffer({
+      tab,
+      source: 'field',
+      accounts,
+      site,
+      usernameHint,
+      anchor: data.anchor,
+      requestId: data.requestId,
+    });
+    return offer ? { shown: true, requestId: offer.requestId } : { shown: false };
+  }
+
+  probeAutofill(tab) {
+    return new Promise((resolve) => {
+      if (!this.canOfferAutofill(tab)) {
+        resolve(null);
+        return;
+      }
+      const requestId = crypto.randomUUID();
+      let settled = false;
+      const finish = (result) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        this.autofillProbes.delete(requestId);
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish(null), 500);
+      if (timer.unref) {
+        timer.unref();
+      }
+      this.autofillProbes.set(requestId, {
+        requestId,
+        tabId: tab.id,
+        webContentsId: tab.view.webContents.id,
+        finish,
+      });
+      try {
+        tab.view.webContents.send('page:autofill-probe', { requestId });
+      } catch {
+        finish(null);
+      }
+    });
+  }
+
+  handleAutofillProbeResult(sender, payload) {
+    const data = payload && typeof payload === 'object' ? payload : {};
+    const probe = this.autofillProbes.get(String(data.requestId || ''));
+    if (!probe || probe.webContentsId !== sender.id) {
+      return;
+    }
+    const tab = this.tabs.get(probe.tabId);
+    if (!tab || !this.canOfferAutofill(tab) || tab.view.webContents !== sender) {
+      probe.finish(null);
+      return;
+    }
+    probe.finish({
+      requestId: probe.requestId,
+      available: Boolean(data.available),
+      username: String(data.username || '').slice(0, 200),
+      anchor: data.anchor || null,
+    });
+  }
+
+  async openAutofillFromToolbar() {
+    const tab = this.activeTab();
+    const site = this.autofillSiteForTab(tab);
+    if (!this.canOfferAutofill(tab)) {
+      return { shown: false, site };
+    }
+    const startUrl =
+      tab.view.webContents.mainFrame.url || tab.view.webContents.getURL();
+    this.cancelAutofillOffer({ notify: true, reason: 'replace' });
+    const probe = await this.probeAutofill(tab);
+    if (
+      !probe ||
+      !probe.available ||
+      !this.canOfferAutofill(tab) ||
+      this.activeTab() !== tab
+    ) {
+      return { shown: false, site };
+    }
+    const currentUrl =
+      tab.view.webContents.mainFrame.url || tab.view.webContents.getURL();
+    const currentSite = this.autofillSiteForTab(tab);
+    if (!currentSite || currentSite !== site || currentUrl !== startUrl) {
+      return { shown: false, site: currentSite };
+    }
+    const { accounts, usernameHint } = this.autofillAccounts(tab, probe.username);
+    if (accounts.length === 0) {
+      return { shown: false, site: currentSite };
+    }
+    const offer = this.beginAutofillOffer({
+      tab,
+      source: 'toolbar',
+      accounts,
+      site: currentSite,
+      usernameHint,
+      anchor: probe.anchor,
+      requestId: probe.requestId,
+    });
+    return { shown: Boolean(offer), site: currentSite };
+  }
+
+  fillAutofillOffer(requestId, accountId) {
+    const offer = this.autofillOffer;
+    if (!offer || offer.requestId !== requestId) {
+      throw new Error('Выбор аккаунта устарел');
+    }
+    const tab = this.tabs.get(offer.tabId);
+    if (!this.canOfferAutofill(tab) || tab.view.webContents.id !== offer.webContentsId) {
+      this.cancelAutofillOffer({ notify: true, reason: 'tab-changed' });
+      throw new Error('Вкладка или страница изменились');
+    }
+    const currentUrl =
+      tab.view.webContents.mainFrame.url || tab.view.webContents.getURL();
+    const site = passwordSiteForUrl(currentUrl);
+    if (
+      !site ||
+      site !== offer.site ||
+      currentUrl !== offer.url ||
+      this.autofillSiteForTab(tab) !== offer.site
+    ) {
+      this.cancelAutofillOffer({ notify: true, reason: 'source-changed' });
+      throw new Error('Сайт страницы изменился');
+    }
+    if (!offer.accounts.some((item) => item.id === accountId)) {
+      this.cancelAutofillOffer({ notify: true, reason: 'account-changed' });
+      throw new Error('Аккаунт больше недоступен');
+    }
+    const accounts = this.autofillAccounts(tab, offer.usernameHint).accounts;
+    if (!accounts.some((item) => item.id === accountId)) {
+      this.cancelAutofillOffer({ notify: true, reason: 'account-changed' });
+      throw new Error('Аккаунт больше недоступен');
+    }
+    const data = this.passwordVault
+      ? this.passwordVault.autofillForSite(offer.site, accountId)
+      : null;
+    if (!data || !data.password) {
+      this.cancelAutofillOffer({ notify: true, reason: 'secret-unavailable' });
+      throw new Error('Не удалось прочитать пароль');
+    }
+    this.clearAutofillOffer();
+    this.cancelAutofillProbes();
+    tab.view.webContents.send('page:autofill-fill', {
+      requestId: offer.requestId,
+      username: data.username,
+      password: data.password,
+    });
+    return true;
+  }
+
+  cancelAutofillOfferById(requestId) {
+    const offer = this.autofillOffer;
+    if (!offer || offer.requestId !== requestId) {
+      return null;
+    }
+    const source = offer.source;
+    this.cancelAutofillOffer({ notify: false, reason: 'canceled' });
+    return { source };
+  }
+
+  focusAutofillPage() {
+    this.endOverlay();
+    const tab = this.activeTab();
+    if (!tab || !tab.view || tab.view.webContents.isDestroyed()) {
+      if (this.win && !this.win.isDestroyed()) {
+        this.win.webContents.focus();
+      }
+      return false;
+    }
+    tab.view.webContents.focus();
+    tab.view.webContents.send('page:autofill-focus');
+    return true;
+  }
+
   activateTab(tabId, { focus = true } = {}) {
     if (!this.tabs.has(tabId)) {
       return;
+    }
+    if (this.activeTabId !== tabId) {
+      this.invalidateAutofill(this.activeTab(), 'tab-changed');
     }
     if (this.findTabId && this.findTabId !== tabId) {
       this.stopFindInPage();
@@ -1080,6 +1484,7 @@ class BrowserWindowController {
     if (!tab) {
       return;
     }
+    this.invalidateAutofill(tab, 'tab-closed');
     const wasActive = this.activeTabId === tabId;
     const orderBeforeClose = [...this.tabs.keys()];
     const closingIndex = orderBeforeClose.indexOf(tabId);
@@ -1302,6 +1707,7 @@ class BrowserWindowController {
     if (!tab.view) {
       return;
     }
+    this.invalidateAutofill(tab, 'view-disposed');
     try {
       this.win.contentView.removeChildView(tab.view);
       tab.view.webContents.close({ waitForBeforeUnload: false });
@@ -2072,6 +2478,12 @@ class BrowserWindowController {
     this.profile = this.runtime.profileStore.update(this.profile.id, {
       sharedPasswords: Boolean(value),
     });
+    if (!value) {
+      this.cancelAutofillOffer({
+        notify: true,
+        reason: 'shared-passwords-disabled',
+      });
+    }
     this.pushState();
     this.onChange();
   }
@@ -3191,6 +3603,7 @@ class BrowserWindowController {
       canGoForward = active.view.webContents.navigationHistory.canGoForward();
     }
     const tabKey = active && /^https?:/i.test(active.url) ? siteKey(active.url) : null;
+    const passwordSite = active ? passwordSiteForUrl(active.url) : null;
     const allBookmarks = this.bookmarkStore.list();
     return {
       profile: {
@@ -3239,10 +3652,10 @@ class BrowserWindowController {
         tabKey && (this.profile.fireproofSites || []).includes(tabKey),
       ),
       hasPassword: Boolean(
-        tabKey &&
+        passwordSite &&
           this.profile.sharedPasswords !== false &&
           this.passwordVault &&
-          this.passwordVault.hasForSite(tabKey),
+          this.passwordVault.hasForSite(passwordSite),
       ),
       panel,
       theme: this.appStore.settings.theme,
@@ -3410,11 +3823,13 @@ class BrowserWindowController {
     const palette = tokensToPalette(this.currentTokens());
     try {
       this.win.setBackgroundColor(palette.background);
-      this.win.setTitleBarOverlay({
-        color: palette.titleBar,
-        symbolColor: palette.symbol,
-        height: TAB_STRIP_HEIGHT,
-      });
+      if (process.platform !== 'win32') {
+        this.win.setTitleBarOverlay({
+          color: palette.titleBar,
+          symbolColor: palette.symbol,
+          height: TAB_STRIP_HEIGHT,
+        });
+      }
       for (const popup of this.popups) {
         if (!popup.isDestroyed()) {
           popup.setBackgroundColor(palette.background);
@@ -3436,6 +3851,7 @@ class BrowserWindowController {
       return;
     }
     this.closed = true;
+    this.cancelAutofillOffer({ notify: false, reason: 'window-closed' });
     this.stopFreezeTimer();
     this.closePopups();
     if (this.chromeCrashTimer) {

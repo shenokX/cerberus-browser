@@ -12,6 +12,7 @@ const tests = [
   { name: 'extensions', file: 'tests/e2e/extensions.js', timeout: 300000 },
   { name: 'session', file: 'tests/e2e/session.js', timeout: 300000 },
   { name: 'windows', file: 'tests/e2e/windows.js', timeout: 180000 },
+  { name: 'window-controls', file: 'tests/e2e/window-controls.js', timeout: 180000 },
   { name: 'settings', file: 'tests/e2e/settings.js', timeout: 180000 },
   { name: 'manager-settings', file: 'tests/e2e/manager-settings.js', timeout: 240000 },
   { name: 'data-location', file: 'tests/e2e/data-location.js', timeout: 240000 },

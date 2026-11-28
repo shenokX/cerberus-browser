@@ -182,9 +182,40 @@ class PasswordVault {
     return items[0] || null;
   }
 
-  autofill(host) {
-    const item = this.findForSite(host);
+  listForSite(host) {
+    let site;
+    try {
+      site = normalizeSite(host);
+    } catch {
+      return [];
+    }
+    return this.data.items
+      .filter((item) => item.site === site)
+      .sort((left, right) => {
+        const byDate = String(right.updatedAt || '').localeCompare(
+          String(left.updatedAt || ''),
+        );
+        return byDate || left.username.localeCompare(right.username, 'ru');
+      })
+      .map((item) => ({
+        id: item.id,
+        username: item.username,
+        updatedAt: item.updatedAt,
+      }));
+  }
+
+  autofillForSite(host, id) {
+    const item = this.find(String(id || ''));
     if (!item) {
+      return null;
+    }
+    let site;
+    try {
+      site = normalizeSite(host);
+    } catch {
+      return null;
+    }
+    if (item.site !== site) {
       return null;
     }
     return {

@@ -180,6 +180,7 @@ function cleanupTrash() {
 }
 
 function buildManagerState() {
+  const win = managerWindow?.win;
   const adblockInfo = adblockService
     ? adblockService.status()
     : {
@@ -297,6 +298,7 @@ function buildManagerState() {
       error: dataLocationError,
     },
     dark: themeStore.effectiveDark(appStore.settings, nativeTheme.shouldUseDarkColors),
+    maximized: Boolean(win && !win.isDestroyed() && win.isMaximized()),
     runningProfileIds: [...runtimes.values()]
       .filter((runtime) => runtime.controllers.size > 0)
       .map((runtime) => runtime.profileId),

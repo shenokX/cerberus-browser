@@ -1,0 +1,34 @@
+.titlebar:has(.window-controls) {
+  position: relative;
+}
+
+.window-controls {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  background: var(--titlebar, var(--chrome-bg));
+  -webkit-app-region: no-drag;
+}
+
+.window-control {
+  width: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.window-control:hover {
+  background: var(--hover);
+}
+
+.window-control:focus-visible {
+  outline-offset: -3px;
+}
+
+.window-control[data-window-action="close"]:hover {
+  color: #fff;
+  background: #e81123;
+}

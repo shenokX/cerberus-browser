@@ -1,7 +1,7 @@
 {
   "name": "cerberus-browser",
   "productName": "Cerberus",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Cerberus: a Chromium-based desktop browser with isolated profiles, shared passwords and burnable sessions",
   "main": "src/main/main.js",
   "author": "shenokX",

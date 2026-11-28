@@ -10,6 +10,8 @@
     <title>Cerberus</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="../shared/select.css" />
+    <link rel="stylesheet" href="../shared/window-controls.css" />
+    <link rel="stylesheet" href="autofill.css" />
   </head>
   <body>
     <header class="titlebar">
@@ -53,7 +55,7 @@
           aria-label="Адресная строка"
           placeholder="Введите адрес или поисковый запрос"
         />
-        <button class="address-action" id="passwordBtn" type="button" title="Сохранённый пароль для этого сайта" aria-label="Сохранённый пароль для этого сайта">
+        <button class="address-action" id="passwordBtn" type="button" title="Сохранённые пароли для этого сайта" aria-label="Сохранённые пароли для этого сайта">
           <span data-icon="key" data-icon-size="16"></span>
         </button>
         <button class="address-action" id="bookmarkBtn" type="button" title="Добавить в закладки" aria-label="Добавить в закладки">
@@ -233,6 +235,7 @@
 
     <div class="menu-popup hidden" id="menuPopup" role="menu"></div>
     <div class="menu-popup extensions-menu hidden" id="extensionsMenu" role="menu" aria-label="Расширения"></div>
+    <div class="autofill-popup hidden" id="autofillPopup" role="dialog" aria-label="Сохранённые аккаунты"></div>
     <div id="modalRoot"></div>
     <div class="toast-root" id="toastRoot" aria-live="polite"></div>
 
@@ -240,6 +243,7 @@
     <script src="../../shared/appearance.js"></script>
     <script src="../shared/icons.js"></script>
     <script src="../shared/select.js"></script>
+    <script src="../shared/window-controls.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -18,8 +18,8 @@ const {
   isNewTabUrl,
   resolveInput,
   sanitizeExternalUrl,
-  siteKey,
 } = require('./urls');
+const { normalizeSite } = require('./passwords');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EXTENSION_ID_PATTERN = /^[a-p]{32}$/;
@@ -355,6 +355,34 @@ function registerIpc(api) {
   handle('manager:state', (event) => {
     managerSender(event);
     return buildManagerState();
+  });
+
+  handle('window:control', (event, payload) => {
+    const manager = managerParent();
+    const win = manager?.webContents === event.sender
+      ? manager
+      : controllerWindow(controllerSender(event));
+    if (win?.webContents !== event.sender || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('Недоступное действие для этого окна');
+    }
+
+    switch (assertObject(payload).action) {
+      case 'minimize':
+        win.minimize();
+        break;
+      case 'maximize':
+        if (win.isMaximized()) {
+          win.unmaximize();
+        } else {
+          win.maximize();
+        }
+        break;
+      case 'close':
+        win.close();
+        break;
+      default:
+        throw new Error('Неизвестная команда окна');
+    }
   });
 
   handle('manager:create-profile', (event, payload) => {
@@ -1445,21 +1473,86 @@ function registerIpc(api) {
     };
   });
 
-  ipcMain.handle('page:autofill', (event, payload) => {
+  handle('browser:autofill-open', async (event) => {
+    const controller = controllerSender(event);
+    if (
+      controller.win?.webContents !== event.sender ||
+      event.senderFrame !== event.sender.mainFrame
+    ) {
+      throw new Error('Недоступное действие для этого окна');
+    }
+    return controller.openAutofillFromToolbar();
+  });
+
+  handle('browser:autofill-choose', (event, payload) => {
+    const controller = controllerSender(event);
+    if (
+      controller.win?.webContents !== event.sender ||
+      event.senderFrame !== event.sender.mainFrame
+    ) {
+      throw new Error('Недоступное действие для этого окна');
+    }
+    const data = assertObject(payload);
+    controller.fillAutofillOffer(
+      assertUuid(data.requestId, 'запрос'),
+      assertUuid(data.accountId, 'аккаунт'),
+    );
+    return true;
+  });
+
+  handle('browser:autofill-cancel', (event, payload) => {
+    const controller = controllerSender(event);
+    if (
+      controller.win?.webContents !== event.sender ||
+      event.senderFrame !== event.sender.mainFrame
+    ) {
+      throw new Error('Недоступное действие для этого окна');
+    }
+    const data = assertObject(payload);
+    const offer = controller.cancelAutofillOfferById(
+      assertUuid(data.requestId, 'запрос'),
+    );
+    if (data.focus === true) {
+      controller.focusAutofillPage();
+    }
+    return Boolean(offer);
+  });
+
+  handle('browser:autofill-focus', (event) => {
+    const controller = controllerSender(event);
+    if (
+      controller.win?.webContents !== event.sender ||
+      event.senderFrame !== event.sender.mainFrame
+    ) {
+      throw new Error('Недоступное действие для этого окна');
+    }
+    return controller.focusAutofillPage();
+  });
+
+  ipcMain.handle('page:autofill-request', (event, payload) => {
     try {
       const controller = getControllerForWebContents(event.sender);
-      if (!controller || controller.profile.sharedPasswords === false) {
-        return null;
+      if (!controller) {
+        return { shown: false };
       }
-      const vault = getPasswordVault();
-      if (!vault) {
-        return null;
-      }
-      const data = payload && typeof payload === 'object' ? payload : {};
-      const site = siteKey(data.host);
-      return site ? vault.autofill(site) : null;
+      return controller.requestAutofillFromPage(event, payload);
     } catch {
-      return null;
+      return { shown: false };
+    }
+  });
+
+  ipcMain.on('page:autofill-probe-result', (event, payload) => {
+    try {
+      const controller = getControllerForWebContents(event.sender);
+      if (
+        !controller ||
+        event.senderFrame !== event.sender.mainFrame
+      ) {
+        return;
+      }
+      controller.handleAutofillProbeResult(event.sender, payload);
+    } catch {
+      // Ответ на проверку формы не должен мешать странице.
     }
   });
 
@@ -1473,7 +1566,12 @@ function registerIpc(api) {
       if (!vault || !payload || typeof payload !== 'object') {
         return;
       }
-      const site = siteKey(payload.host);
+      let site;
+      try {
+        site = normalizeSite(payload.host);
+      } catch {
+        return;
+      }
       const username = String(payload.username || '').trim().slice(0, 200);
       const password = String(payload.password || '');
       if (!site || !username || !password || password.length > 1024) {

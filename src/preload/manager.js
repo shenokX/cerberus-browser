@@ -18,6 +18,9 @@ function subscribe(channel, callback) {
 
 const api = {
   getState: () => invoke('manager:state'),
+  windowControl: process.platform === 'win32'
+    ? (action) => invoke('window:control', { action })
+    : undefined,
   createProfile: (data) => invoke('manager:create-profile', data),
   updateProfile: (data) => invoke('manager:update-profile', data),
   deleteProfile: (id) => invoke('manager:delete-profile', { id }),

@@ -1,6 +1,7 @@
 'use strict';
 
 const api = window.cerberus;
+const updateWindowControls = window.mountWindowControls(api, showToast);
 const catalog = window.CerberusCatalog;
 const Icons = window.CerberusIcons;
 
@@ -105,6 +106,12 @@ const app = {
   suggestSeq: 0,
   suggestQuery: '',
   suggestOverlay: false,
+  autofill: null,
+  autofillOpen: false,
+  autofillOverlay: null,
+  autofillButtons: [],
+  autofillBusy: false,
+  autofillToolbarPending: false,
 };
 
 const elements = {};
@@ -463,7 +470,6 @@ function renderStripAvatar(profile) {
     return;
   }
   paintAvatar(node, profile, 14);
-  document.documentElement.style.setProperty('--profile-color', profileColorOf(profile.color));
   node.classList.toggle('is-burn', profile.type === 'burn');
   if (profile.type === 'burn') {
     const flame = el('span', 'avatar-flame');
@@ -4351,6 +4357,314 @@ async function openPasswordsForSite(site) {
   renderPageBody();
 }
 
+function autofillFocusables() {
+  if (!elements.autofillPopup) {
+    return [];
+  }
+  return [...elements.autofillPopup.querySelectorAll('button:not(:disabled)')];
+}
+
+function onAutofillKeydown(event) {
+  if (!app.autofillOpen) {
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeAutofillPopup({ notify: true, focus: true });
+    return;
+  }
+  if (event.key === 'Tab') {
+    const focusables = autofillFocusables();
+    if (focusables.length === 0) {
+      return;
+    }
+    const index = focusables.indexOf(document.activeElement);
+    const next = event.shiftKey
+      ? index <= 0
+        ? focusables.length - 1
+        : index - 1
+      : index < 0 || index === focusables.length - 1
+        ? 0
+        : index + 1;
+    event.preventDefault();
+    focusables[next].focus();
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+  const focusables = autofillFocusables();
+  if (focusables.length === 0) {
+    return;
+  }
+  const index = focusables.indexOf(document.activeElement);
+  let next = index;
+  if (event.key === 'Home') {
+    next = 0;
+  } else if (event.key === 'End') {
+    next = focusables.length - 1;
+  } else if (event.key === 'ArrowDown') {
+    next = index < 0 ? 0 : (index + 1) % focusables.length;
+  } else {
+    next = index <= 0 ? focusables.length - 1 : index - 1;
+  }
+  event.preventDefault();
+  focusables[next].focus();
+}
+
+function positionAutofillPopup(offer) {
+  const popup = elements.autofillPopup;
+  if (!popup) {
+    return;
+  }
+  const margin = 10;
+  const minHeight = 120;
+  const maxAllowed = 360;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  popup.style.setProperty('--autofill-max-height', `${maxAllowed}px`);
+  popup.style.visibility = 'hidden';
+  popup.classList.remove('hidden');
+  const rect = popup.getBoundingClientRect();
+  const width = rect.width || 340;
+  const maxLeft = Math.max(margin, viewportWidth - width - margin);
+  let left = margin;
+  let top = margin;
+  let maxHeight = maxAllowed;
+  const anchor = offer && offer.source === 'field' ? offer.anchor : null;
+  if (
+    anchor &&
+    Number.isFinite(anchor.left) &&
+    Number.isFinite(anchor.top) &&
+    Number.isFinite(anchor.bottom)
+  ) {
+    const viewTop = Number.isFinite(anchor.viewTop) ? anchor.viewTop : 0;
+    const spaceBelow = viewportHeight - anchor.bottom - margin;
+    const spaceAbove = anchor.top - viewTop - margin;
+    const placeBelow =
+      spaceBelow >= Math.min(rect.height, 220) || spaceBelow >= spaceAbove;
+    left = Math.min(Math.max(margin, anchor.left), maxLeft);
+    if (placeBelow) {
+      top = anchor.bottom + 6;
+      maxHeight = Math.max(minHeight, Math.min(maxAllowed, spaceBelow));
+    } else {
+      maxHeight = Math.max(minHeight, Math.min(maxAllowed, spaceAbove));
+      top = anchor.top - Math.min(rect.height, maxHeight) - 6;
+    }
+    const minTop = Math.max(margin, viewTop + 4);
+    top = Math.max(minTop, Math.min(top, viewportHeight - margin - minHeight));
+    maxHeight = Math.max(
+      minHeight,
+      Math.min(maxHeight, viewportHeight - top - margin),
+    );
+  } else {
+    const button = elements.passwordBtn
+      ? elements.passwordBtn.getBoundingClientRect()
+      : null;
+    if (button) {
+      left = Math.min(Math.max(margin, button.right - width), maxLeft);
+      top = button.bottom + 6;
+      maxHeight = Math.max(
+        minHeight,
+        Math.min(maxAllowed, viewportHeight - top - margin),
+      );
+    }
+  }
+  popup.style.setProperty('--autofill-max-height', `${Math.round(maxHeight)}px`);
+  popup.style.left = `${Math.round(left)}px`;
+  popup.style.top = `${Math.round(top)}px`;
+  popup.style.visibility = '';
+}
+
+function autofillAccountButton(account) {
+  const button = el('button', 'autofill-account');
+  button.type = 'button';
+  button.setAttribute('role', 'option');
+  button.setAttribute('aria-selected', 'false');
+  button.dataset.accountId = account.id;
+  const mark = el('span', 'autofill-account-mark');
+  setIcon(mark, 'user', 16);
+  const name = el('span', 'autofill-account-name', account.username);
+  const key = el('span', 'autofill-account-key');
+  setIcon(key, 'key', 14);
+  button.append(mark, name, key);
+  button.addEventListener('click', () => chooseAutofillAccount(account, button));
+  return button;
+}
+
+function renderAutofillPopup(offer) {
+  const popup = elements.autofillPopup;
+  if (!popup) {
+    return;
+  }
+  popup.replaceChildren();
+  popup.tabIndex = -1;
+  popup.setAttribute('aria-label', `Сохранённые аккаунты для ${offer.site || 'сайта'}`);
+  const head = el('div', 'autofill-head');
+  const heading = el('div', 'autofill-heading');
+  heading.append(el('div', 'autofill-title', 'Выберите аккаунт'));
+  heading.append(el('div', 'autofill-site', offer.site || ''));
+  const close = el('button', 'autofill-close');
+  close.type = 'button';
+  close.title = 'Закрыть';
+  close.setAttribute('aria-label', 'Закрыть');
+  setIcon(close, 'close', 15);
+  close.addEventListener('click', () =>
+    closeAutofillPopup({ notify: true, focus: true }),
+  );
+  head.append(heading, close);
+  const list = el('div', 'autofill-list');
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Сохранённые аккаунты');
+  const buttons = [];
+  for (const account of offer.accounts) {
+    const button = autofillAccountButton(account);
+    list.append(button);
+    buttons.push(button);
+  }
+  const foot = el('div', 'autofill-foot');
+  const manage = el('button', 'autofill-manage', 'Все пароли');
+  manage.type = 'button';
+  manage.addEventListener('click', () => {
+    const site = offer.site;
+    closeAutofillPopup({ notify: true, focus: false });
+    openPasswordsForSite(site).catch((error) => showToast(error.message, 'error'));
+  });
+  const cancel = el('button', 'autofill-cancel', 'Отмена');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () =>
+    closeAutofillPopup({ notify: true, focus: true }),
+  );
+  foot.append(manage, cancel);
+  popup.append(head, list, foot);
+  app.autofillButtons = buttons;
+}
+
+async function showAutofillOffer(offer) {
+  if (
+    !offer ||
+    typeof offer.requestId !== 'string' ||
+    !Array.isArray(offer.accounts) ||
+    offer.accounts.length === 0
+  ) {
+    return;
+  }
+  if (app.modalClose) {
+    api.cancelAutofill(offer.requestId, { focus: false }).catch(() => {});
+    return;
+  }
+  closeMenu();
+  closeExtensionsMenu();
+  closeSuggestions();
+  app.autofill = offer;
+  app.autofillBusy = false;
+  renderAutofillPopup(offer);
+  if (!app.autofillOverlay) {
+    app.autofillOverlay = beginOverlay();
+  }
+  await app.autofillOverlay;
+  if (!app.autofill || app.autofill.requestId !== offer.requestId) {
+    return;
+  }
+  elements.autofillPopup.classList.remove('hidden');
+  app.autofillOpen = true;
+  positionAutofillPopup(offer);
+  requestAnimationFrame(() => {
+    if (!app.autofill || app.autofill.requestId !== offer.requestId) {
+      return;
+    }
+    const first = app.autofillButtons[0];
+    if (first) {
+      first.focus();
+    } else {
+      elements.autofillPopup.focus();
+    }
+  });
+}
+
+function closeAutofillPopup({ notify = true, focus = false } = {}) {
+  const offer = app.autofill;
+  if (!offer && !app.autofillOpen && !app.autofillOverlay) {
+    return;
+  }
+  const requestId = offer ? offer.requestId : null;
+  const source = offer ? offer.source : '';
+  app.autofill = null;
+  app.autofillOpen = false;
+  app.autofillOverlay = null;
+  app.autofillButtons = [];
+  app.autofillBusy = false;
+  if (elements.autofillPopup) {
+    elements.autofillPopup.classList.add('hidden');
+    elements.autofillPopup.replaceChildren();
+    elements.autofillPopup.style.visibility = '';
+  }
+  endOverlay();
+  if (notify && requestId) {
+    api
+      .cancelAutofill(requestId, { focus: Boolean(focus && source === 'field') })
+      .catch(() => {});
+  }
+  if (!focus) {
+    return;
+  }
+  if (source === 'toolbar') {
+    elements.passwordBtn.focus();
+  } else if (source === 'field' && !notify) {
+    api.focusAutofillPage().catch(() => {});
+  }
+}
+
+async function chooseAutofillAccount(account, button) {
+  const offer = app.autofill;
+  if (!offer || !account || app.autofillBusy) {
+    return;
+  }
+  app.autofillBusy = true;
+  if (button) {
+    button.disabled = true;
+  }
+  try {
+    await api.chooseAutofillAccount(offer.requestId, account.id);
+    closeAutofillPopup({ notify: false, focus: false });
+    api.focusAutofillPage().catch(() => {});
+  } catch (error) {
+    app.autofillBusy = false;
+    if (button) {
+      button.disabled = false;
+    }
+    showToast(error.message, 'error');
+    closeAutofillPopup({ notify: false, focus: true });
+  }
+}
+
+async function requestAutofillFromToolbar() {
+  if (app.autofillOpen) {
+    closeAutofillPopup({ notify: true, focus: true });
+    return;
+  }
+  if (app.autofillToolbarPending) {
+    return;
+  }
+  app.autofillToolbarPending = true;
+  const fallbackSite = siteHostOf((app.data && app.data.url) || '');
+  try {
+    const result = await api.openAutofill();
+    if (result && result.shown) {
+      return;
+    }
+    await openPasswordsForSite(result && result.site ? result.site : fallbackSite);
+  } catch (error) {
+    showToast(error.message, 'error');
+    await openPasswordsForSite(fallbackSite).catch((openError) =>
+      showToast(openError.message, 'error'),
+    );
+  } finally {
+    app.autofillToolbarPending = false;
+  }
+}
+
 async function refreshPage(options) {
   const page = app.page;
   if (!page || app.pageLoading) {
@@ -4457,10 +4771,12 @@ function update(data) {
     closeMenu();
     closeExtensionsMenu();
     closeModal();
+    closeAutofillPopup({ notify: false, focus: false });
     closeSuggestions();
   }
   app.data = data;
   applyTheme();
+  updateWindowControls?.(data.maximized);
   renderTabs(data);
   renderToolbar(data, tabChanged);
   renderBookmarksBar(data);
@@ -5207,6 +5523,7 @@ function bind() {
   elements.addressSuggestions = byId('addressSuggestions');
   elements.securityIcon = byId('securityIcon');
   elements.passwordBtn = byId('passwordBtn');
+  elements.autofillPopup = byId('autofillPopup');
   elements.bookmarkBtn = byId('bookmarkBtn');
   elements.bookmarkIcon = elements.bookmarkBtn.firstElementChild;
   elements.fireproofBtn = byId('fireproofBtn');
@@ -5373,9 +5690,9 @@ function bind() {
   });
 
   elements.passwordBtn.addEventListener('click', () => {
-    const site = siteHostOf((app.data && app.data.url) || '');
-    openPasswordsForSite(site);
+    requestAutofillFromToolbar();
   });
+  elements.autofillPopup.addEventListener('keydown', onAutofillKeydown);
 
   elements.findInput.addEventListener('input', () => {
     if (app.findTimer) {
@@ -5510,6 +5827,13 @@ function bind() {
     ) {
       closeExtensionsMenu();
     }
+    if (
+      app.autofillOpen &&
+      !elements.autofillPopup.contains(event.target) &&
+      !elements.passwordBtn.contains(event.target)
+    ) {
+      closeAutofillPopup({ notify: true, focus: false });
+    }
     if (!app.menuOpen) {
       return;
     }
@@ -5535,6 +5859,10 @@ function bind() {
     }
     if (app.modalClose) {
       closeModal();
+      return;
+    }
+    if (app.autofillOpen) {
+      closeAutofillPopup({ notify: true, focus: true });
       return;
     }
     if (app.menuOpen) {
@@ -5586,6 +5914,15 @@ function bind() {
   api.onOpenFind(() => openFindBar());
   api.onFindResult((payload) => updateFindResult(payload));
   api.onPasswordPrompt((payload) => showPasswordPrompt(payload));
+  api.onAutofillOffer((payload) => {
+    showAutofillOffer(payload).catch((error) => showToast(error.message, 'error'));
+  });
+  api.onAutofillClose((payload) => {
+    const offer = app.autofill;
+    if (!payload || !offer || payload.requestId === offer.requestId) {
+      closeAutofillPopup({ notify: false, focus: false });
+    }
+  });
   api.getState()
     .then(update)
     .catch((error) => showToast(error.message, 'error'));

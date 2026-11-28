@@ -36,7 +36,7 @@ class ManagerWindow {
       show: false,
       backgroundColor: palette.background,
       titleBarStyle: 'hidden',
-      titleBarOverlay: {
+      titleBarOverlay: process.platform !== 'win32' && {
         color: palette.titleBar,
         symbolColor: palette.symbol,
         height: 40,
@@ -72,6 +72,8 @@ class ManagerWindow {
       this.win.focus();
     });
     this.win.on('resize', () => this.scheduleBoundsSave());
+    this.win.on('maximize', () => this.pushState());
+    this.win.on('unmaximize', () => this.pushState());
     this.win.on('move', () => this.scheduleBoundsSave());
     this.win.on('close', () => this.saveBounds());
     this.win.on('closed', () => {
@@ -155,11 +157,13 @@ class ManagerWindow {
     );
     try {
       this.win.setBackgroundColor(palette.background);
-      this.win.setTitleBarOverlay({
-        color: palette.titleBar,
-        symbolColor: palette.symbol,
-        height: 40,
-      });
+      if (process.platform !== 'win32') {
+        this.win.setTitleBarOverlay({
+          color: palette.titleBar,
+          symbolColor: palette.symbol,
+          height: 40,
+        });
+      }
     } catch {
       // Оформление может быть недоступно, если окно закрывается.
     }
